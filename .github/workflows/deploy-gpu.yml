@@ -1,0 +1,26 @@
+name: Deploy GPU Drivers
+
+on:
+  workflow_dispatch:    # Manual trigger from GitHub UI
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python Virtual Environment
+        run: |
+          python3 -m venv venv
+          ./venv/bin/pip install --upgrade pip
+          ./venv/bin/pip install ansible
+
+      - name: Ansible Install GPU Driver
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "False"
+        run: |
+          ./venv/bin/ansible-playbook -i ansible/inventory.yml ansible/install-gpu.yml

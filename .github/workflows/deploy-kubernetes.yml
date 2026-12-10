@@ -1,0 +1,23 @@
+name: Deploy Proxmox K8s Cluster
+
+on:
+  workflow_dispatch:    # Manual trigger from GitHub UI
+
+jobs:
+  deploy-kubernetes:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout Infrastructure Repo
+        uses: actions/checkout@v4
+
+      - name: Run Kubespray
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}/kubespray/inventory/mycluster:/inventory \
+            -v ${{ github.workspace }}/kubespray/inventory/mycluster/preinstall-vars.yml:/kubespray/roles/kubernetes/preinstall/vars/main.yml:ro \
+            -v /etc/actions-runner/github_actions_deploy_key:/root/.ssh/id_ed25519:ro \
+            quay.io/kubespray/kubespray:v2.27.0 \
+            ansible-playbook -i /inventory/hosts.yaml \
+            --become --become-user=root \
+            cluster.yml

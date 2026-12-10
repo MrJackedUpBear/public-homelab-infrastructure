@@ -1,0 +1,62 @@
+name: Backup Docker Compose Files
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # Runs daily at 3:00 AM
+  workflow_dispatch:    # Manual trigger from GitHub UI
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: self-hosted
+    env:
+      TF_VAR_proxmox_username: ${{ secrets.TF_VAR_proxmox_username }}
+      TF_VAR_proxmox_password: ${{ secrets.TF_VAR_proxmox_password }}
+      TF_VAR_api_url: ${{ secrets.TF_VAR_api_url }}
+      TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+    # 2. Install Terraform and authenticate with HCP Terraform via your API token
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+
+    # 3. Initialize the backend and connect to HCP Terraform
+      - name: Terraform Init
+        run: terraform init
+        working-directory: ./terraform
+
+    # 5. Automatically apply changes only when pushing to the main branch
+      - name: Terraform Apply
+        run: terraform apply -auto-approve
+        working-directory: ./terraform
+
+      - name: Set up Python Virtual Environment
+        run: |
+          python3 -m venv venv
+          ./venv/bin/pip install --upgrade pip
+          ./venv/bin/pip install ansible
+
+      - name: Fetch Compose files via Ansible
+        run: |
+          ./venv/bin/ansible-playbook \
+            -i ansible/inventory.yml \
+            ansible/backup-compose.yml \
+            -e "backup_dest=${{ github.workspace }}/docker/apps"
+
+      - name: Commit and push changes
+        run: |
+          git status --ignored -s
+          git config user.name "Ansible Backup Bot"
+          git config user.email "ansible@homelab.local"
+          git add docker/apps/
+          if ! git diff --cached --quiet; then
+            git commit -m "Backup Docker Compose files ($(date '+%Y-%m-%d %H:%M'))"
+            git push
+          fi
+

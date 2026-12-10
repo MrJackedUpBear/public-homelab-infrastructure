@@ -1,0 +1,43 @@
+name: 'Terraform Automation'
+
+on:
+  push:
+    branches: [ "PROD" ]
+  pull_request:
+jobs:
+  terraform:
+    name: 'Terraform Plan & Apply'
+    runs-on: self-hosted
+
+    env:
+      TF_VAR_proxmox_username: ${{ secrets.TF_VAR_proxmox_username }}
+      TF_VAR_proxmox_password: ${{ secrets.TF_VAR_proxmox_password }}
+      TF_VAR_api_url: ${{ secrets.TF_VAR_api_url }}
+      TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+    
+    steps:
+    # 1. Pull down your repository code onto the runner
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    # 2. Install Terraform and authenticate with HCP Terraform via your API token
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+
+    # 3. Initialize the backend and connect to HCP Terraform
+    - name: Terraform Init
+      run: terraform init
+      working-directory: ./terraform
+
+    # 4. Generate the execution plan
+    - name: Terraform Plan
+      run: terraform plan -no-color
+      working-directory: ./terraform
+
+    # 5. Automatically apply changes only when pushing to the main branch
+    - name: Terraform Apply
+      if: github.ref == 'refs/heads/PROD' && github.event_name == 'push'
+      run: terraform apply -auto-approve
+      working-directory: ./terraform

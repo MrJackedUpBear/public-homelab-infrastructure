@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: jellyfin-cache
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  nfs:
+    server: 192.168.1.1
+    path: /mnt/jellyfinCache
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellyfin-cache
+  namespace: media # Must match the namespace where your media apps live
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: "" # Must match the PV's empty storageClassName
+  volumeName: jellyfin-cache # Explicitly binds this PVC to the PV above
+  resources:
+    requests:
+      storage: 10Gi
+

@@ -1,0 +1,136 @@
+---
+- name: Configure NVIDIA Drivers and Container Toolkit in Debian 13 LXC
+  hosts: gpu_lxc
+  become: true
+  vars:
+    # Set to true if Docker is installed in this LXC and needs GPU access
+    install_nvidia_container_toolkit: true
+    # Leave empty ("") to auto-detect the version from the host's /proc/driver/nvidia/version
+    nvidia_driver_version: ""
+
+  tasks:
+    - name: Update apt cache and install base dependencies
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        name:
+          - curl
+          - gnupg
+          - ca-certificates
+          - pciutils
+        state: present
+
+    - name: Auto-detect NVIDIA driver version from shared host /proc
+      ansible.builtin.shell: |
+        set -o pipefail
+        awk '/Kernel Module/ {for(i=1;i<=NF;i++) if($i=="Module") print $(i+1)}' /proc/driver/nvidia/version
+      args:
+        executable: /bin/bash
+      register: detected_nvidia_ver
+      changed_when: false
+      when: nvidia_driver_version == ""
+
+    - name: Set active NVIDIA driver version fact
+      ansible.builtin.set_fact:
+        target_nvidia_version: "{{ nvidia_driver_version if nvidia_driver_version != '' else detected_nvidia_ver.stdout | trim }}"
+
+    - name: Fail if NVIDIA driver version could not be determined
+      ansible.builtin.fail:
+        msg: "Could not detect NVIDIA version from /proc/driver/nvidia/version. Ensure drivers are loaded on the Proxmox host or set nvidia_driver_version manually."
+      when: target_nvidia_version == ""
+
+    - name: Check if nvidia-smi is already installed and matches host version
+      ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+      register: current_lxc_nvidia
+      failed_when: false
+      changed_when: false
+
+    - name: Download and install NVIDIA user-space drivers (--no-kernel-module)
+      when: current_lxc_nvidia.rc != 0 or (target_nvidia_version not in current_lxc_nvidia.stdout)
+      block:
+        - name: Download matching NVIDIA .run installer
+          ansible.builtin.get_url:
+            url: "https://us.download.nvidia.com/XFree86/Linux-x86_64/{{ target_nvidia_version }}/NVIDIA-Linux-x86_64-{{ target_nvidia_version }}.run"
+            dest: "/tmp/NVIDIA-Linux-x86_64-{{ target_nvidia_version }}.run"
+            mode: "0755"
+
+        - name: Install NVIDIA libraries without kernel modules or 32-bit compat libs
+          ansible.builtin.command: >
+            /tmp/NVIDIA-Linux-x86_64-{{ target_nvidia_version }}.run
+            --accept-license
+            --no-kernel-module
+            --no-install-compat32-libs
+            --no-questions
+            --no-backup
+            --no-x-check
+            --no-nouveau-check
+            --ui=none
+          register: nvidia_install
+          changed_when: nvidia_install.rc == 0
+
+        - name: Clean up NVIDIA installer binary
+          ansible.builtin.file:
+            path: "/tmp/NVIDIA-Linux-x86_64-{{ target_nvidia_version }}.run"
+            state: absent
+
+    - name: Install and configure NVIDIA Container Toolkit
+      when: install_nvidia_container_toolkit | bool
+      block:
+        - name: Create keyrings directory
+          ansible.builtin.file:
+            path: /usr/share/keyrings
+            state: directory
+            mode: "0755"
+
+        - name: Download NVIDIA Container Toolkit GPG key
+          ansible.builtin.get_url:
+            url: https://nvidia.github.io/libnvidia-container/gpgkey
+            dest: /tmp/nvidia-container-toolkit.gpgkey
+            mode: "0644"
+
+        - name: Dearmor NVIDIA Container Toolkit GPG key
+          ansible.builtin.command: >
+            gpg --dearmor --yes -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg /tmp/nvidia-container-toolkit.gpgkey
+          args:
+            creates: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+
+        - name: Add NVIDIA Container Toolkit apt repository
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://nvidia.github.io/libnvidia-container/stable/deb/{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }} /"
+            filename: nvidia-container-toolkit
+            state: present
+
+        - name: Install nvidia-container-toolkit
+          ansible.builtin.apt:
+            name: nvidia-container-toolkit
+            update_cache: true
+            state: present
+
+        - name: Configure Docker runtime for NVIDIA
+          ansible.builtin.command: nvidia-ctk runtime configure --runtime=docker
+          register: ctk_config
+          changed_when: "'Wrote updated config' in ctk_config.stdout"
+          notify: Restart Docker
+
+        - name: Disable cgroups in NVIDIA container runtime config (Required for unprivileged LXCs)
+          ansible.builtin.lineinfile:
+            path: /etc/nvidia-container-runtime/config.toml
+            regexp: '^#?no-cgroups\s*='
+            line: 'no-cgroups = true'
+          notify: Restart Docker
+
+    - name: Verify NVIDIA GPU visibility inside LXC
+      ansible.builtin.command: nvidia-smi
+      register: smi_output
+      changed_when: false
+
+    - name: Display nvidia-smi output
+      ansible.builtin.debug:
+        var: smi_output.stdout_lines
+
+  handlers:
+    - name: Restart Docker
+      ansible.builtin.systemd:
+        name: docker
+        state: restarted
+      failed_when: false

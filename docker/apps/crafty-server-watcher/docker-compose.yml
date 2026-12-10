@@ -1,0 +1,10 @@
+services:
+  crafty-server-watcher:
+    image: ghcr.io/soveticka/crafty-server-watcher:latest
+    container_name: crafty-server-watcher
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+    environment:
+      - CRAFTY_API_TOKEN=${CRAFTY_API_TOKEN}

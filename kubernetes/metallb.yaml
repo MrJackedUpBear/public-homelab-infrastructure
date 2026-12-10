@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    # Source 1: Official MetalLB Helm Chart
+    - repoURL: https://metallb.github.io/metallb
+      chart: metallb
+      targetRevision: 0.16.2
+      helm:
+        releaseName: metallb
+        valuesObject:
+          speaker:
+            frr:
+              enabled: false
+
+    # Source 2: Your IPAddressPool & L2Advertisement folder in Git
+    - repoURL: https://github.com/MrJackedUpBear/homelab-infrastructure.git
+      targetRevision: HEAD
+      path: kubernetes/metallb
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: metallb-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+

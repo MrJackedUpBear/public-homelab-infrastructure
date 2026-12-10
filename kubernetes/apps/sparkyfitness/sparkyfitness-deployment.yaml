@@ -1,0 +1,206 @@
+apiVersion: v1
+kind: Namespace
+metadata: 
+  name: fitness
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sparkyfitness-data
+  namespace: fitness
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: sparkyfitness-static-secret
+  namespace: fitness
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator-system
+  sources:
+  - environmentSlug: prod
+    projectId: d
+    secretPath: /
+  syncOptions:
+    refreshInterval: 60s
+  targets:
+  - creationPolicy: Owner
+    kind: Secret
+    name: sparkyfitness-secrets
+    namespace: fitness
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sparkyfitness
+  namespace: fitness
+  labels:
+    app: sparkyfitness
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sparkyfitness
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: sparkyfitness
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        # 1. Backend API Server
+        - name: sparkyfitness-server
+          image: codewithcj/sparkyfitness_server:latest
+          ports:
+            - name: backend
+              containerPort: 3010
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: TZ
+              value: "Etc/UTC"
+            - name: PUID
+              value: "1000"
+            - name: GUID
+              value: "1000"
+            - name: SPARKY_FITNESS_SERVER_PORT
+              value: "3010"
+            # Public URL where your browser accesses the frontend (change if using Ingress/domain)
+            - name: SPARKY_FITNESS_FRONTEND_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: SPARKY_FITNESS_FRONTEND_URL
+            - name: ALLOW_PRIVATE_NETWORK_CORS
+              value: "false"
+            - name: SPARKY_FITNESS_LOG_LEVEL
+              value: "ERROR"
+            - name: SPARKY_FITNESS_SHUTDOWN_TIMEOUT_SECONDS
+              value: "15"
+            # Database Connection
+            - name: SPARKY_FITNESS_DB_HOST
+              value: "sparkyfitness-db"
+            - name: SPARKY_FITNESS_DB_PORT
+              value: "5432"
+            - name: SPARKY_FITNESS_DB_NAME
+              value: "sparkyfitness_db"
+            - name: SPARKY_FITNESS_DB_USER
+              valueFrom: 
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: SPARKY_FITNESS_DB_USER
+            - name: SPARKY_FITNESS_DB_PASSWORD
+              valueFrom: 
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: SPARKY_FITNESS_DB_PASSWORD
+            - name: SPARKY_FITNESS_APP_DB_USER
+              valueFrom: 
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: SPARKY_FITNESS_DB_USER
+            - name: SPARKY_FITNESS_APP_DB_PASSWORD
+              valueFrom: 
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: SPARKY_FITNESS_DB_PASSWORD
+            # Security & Auth Secrets (Generate random 32+ char strings)
+            - name: BETTER_AUTH_SECRET
+              valueFrom: 
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: BETTER_AUTH_SECRET
+            - name: SPARKY_FITNESS_API_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sparkyfitness-secrets
+                  key: SPARKY_FITNESS_API_ENCRYPTION_KEY
+            - name: SPARKY_FITNESS_ADMIN_EMAIL
+              value: "<YOUR_ADMIN_EMAIL>"
+            - name: SPARKY_FITNESS_DISABLE_SIGNUP
+              value: "false"
+            - name: SPARKY_FITNESS_DEMO_MODE
+              value: "false"
+          volumeMounts:
+            - name: sparkyfitness-data
+              mountPath: /app/SparkyFitnessServer/backup
+              subPath: backup
+            - name: sparkyfitness-data
+              mountPath: /app/SparkyFitnessServer/uploads
+              subPath: uploads
+        # 2. Web Frontend
+        - name: sparkyfitness-frontend
+          image: codewithcj/sparkyfitness:latest
+          ports:
+            - name: frontend
+              containerPort: 3004
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: TZ
+              value: "Etc/UTC"
+            - name: PORT
+              value: "3004"
+            # Since both containers share the same Pod network, localhost reaches the backend
+            - name: SPARKY_FITNESS_SERVER_HOST
+              value: "localhost"
+            - name: SPARKY_FITNESS_SERVER_PORT
+              value: "3010"
+            - name: BACKEND_URL
+              value: "http://localhost:3010"
+      volumes:
+        - name: sparkyfitness-data
+          persistentVolumeClaim:
+            claimName: sparkyfitness-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sparkyfitness
+  namespace: fitness
+  labels:
+    app: sparkyfitness
+spec:
+  selector:
+    app: sparkyfitness
+  ports:
+    - name: frontend
+      protocol: TCP
+      port: 3004
+      targetPort: 80
+    - name: backend
+      protocol: TCP
+      port: 3010
+      targetPort: 3010
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sparkyfitness
+  namespace: fitness
+  annotations:
+    # Uncomment if using cert-manager for automatic SSL:
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: fitness.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sparkyfitness
+                port:
+                  number: 3004

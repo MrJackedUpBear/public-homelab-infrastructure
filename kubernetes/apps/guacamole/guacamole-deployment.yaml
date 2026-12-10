@@ -1,0 +1,103 @@
+apiVersion: v1
+kind: Namespace
+metadata: 
+  name: guacamole
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: guacamole-static-secret
+  namespace: guacamole
+spec:
+  infisicalAuthRef:
+    name: infisical-auth
+    namespace: infisical-operator-system
+  sources:
+  - environmentSlug: prod
+    projectId: b
+    secretPath: /
+  syncOptions:
+    refreshInterval: 60s
+  targets:
+  - creationPolicy: Owner
+    kind: Secret
+    name: guacamole-secrets
+    namespace: guacamole
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guacamole
+  namespace: guacamole
+  labels:
+    app: guacamole
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: guacamole
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: guacamole
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: guacamole
+          image: guacamole/guacamole
+          ports:
+            - name: frontend
+              containerPort: 8080
+          envFrom:
+          - secretRef:
+              name: guacamole-secrets
+        - name: guacd
+          image: guacamole/guacd
+          ports:
+            - name: backend
+              containerPort: 4822
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guacamole
+  namespace: guacamole
+  labels:
+    app: guacamole
+spec:
+  selector:
+    app: guacamole
+  ports:
+    - name: frontend
+      protocol: TCP
+      port: 8080
+      targetPort: 8080
+    - name: backend
+      protocol: TCP
+      port: 4822
+      targetPort: 4822
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: guacamole
+  namespace: guacamole
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: guacamole-guacamole-path@kubernetescrd
+    # Uncomment if using cert-manager for automatic SSL:
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: guacamole.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: guacamole
+                port:
+                  number: 8080

@@ -1,0 +1,31 @@
+---
+- name: Backup Docker Compose files from all Docker hosts
+  hosts: all_lxc
+  become: true
+  gather_facts: false
+  vars:
+    search_paths:
+      - /home
+      - /root
+    backup_dest: "{{ playbook_dir }}/../docker/apps"
+
+  tasks:
+    - name: Find all docker-compose and .env.example files
+      ansible.builtin.find:
+        paths: "{{ search_paths }}"
+        patterns:
+          - "docker-compose.*"
+          - ".env.example"
+          - "Dockerfile"
+        recurse: true
+        depth: 4
+      register: found_files
+
+    - name: Fetch matched files to the GitHub Runner
+      ansible.builtin.fetch:
+        src: "{{ item.path }}"
+        dest: "{{ backup_dest }}/{{ item.path | dirname | basename }}/{{ item.path | basename }}"
+        flat: true
+      loop: "{{ found_files.files }}"
+      loop_control:
+        label: "{{ item.path | dirname | basename }}/{{ item.path | basename }}"

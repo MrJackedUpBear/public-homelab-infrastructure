@@ -1,0 +1,16 @@
+services:
+  nginx:
+    image: nginx
+    container_name: "Websites"
+    restart: always
+    volumes:
+    - ./conf:/etc/nginx:ro
+    - ./html:/usr/share/nginx/html:ro
+    ports:
+    - "80:80"
+    environment:
+    - NGINX_HOST=example.com
+    - NGINX_PORT=80
+
+    extra_hosts:
+    - "host.docker.internal:host-gateway"

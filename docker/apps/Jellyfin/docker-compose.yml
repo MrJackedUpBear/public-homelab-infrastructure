@@ -1,0 +1,55 @@
+services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    container_name: jellyfin
+    # Optional - specify the uid and gid you would like Jellyfin to use instead of root
+    user: 0:0
+    ports:
+      - 8096:8096/tcp
+      - 7359:7359/udp
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8096/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      - /mnt/ramdisk:/ramdisk
+      - type: bind
+        source: /mnt/data
+        target: /media
+      # Optional - extra fonts to be used during transcoding with subtitle burn-in
+      #- type: bind
+      #  source: /path/to/fonts
+      #  target: /usr/local/share/fonts/custom
+      #  read_only: true
+    restart: 'unless-stopped'
+    # Optional - alternative address used for autodiscovery
+    environment:
+      - JELLYFIN_PublishedServerUrl=https://jellyfin.example.com
+    # Optional - may be necessary for docker healthcheck to pass if running in host network mode
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, video]
+  jfa-go:
+    image: hrfee/jfa-go:latest
+    container_name: jfa-go
+    restart: unless-stopped
+    volumes:
+      - ./jfa-go-config:/data
+      - ./config:/jf
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "8056:8056"
+    depends_on:
+      jellyfin:
+        condition: service_healthy

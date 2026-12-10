@@ -1,0 +1,52 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: infisical
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://dl.cloudsmith.io/public/infisical/helm-charts/helm/charts/
+    chart: infisical-standalone
+    targetRevision: "*" # Or pin to a specific chart version
+    helm:
+      valuesObject:
+        infisical:
+          kubeSecretRef: infisical-secrets
+          replicatCount: 1
+        ingress:
+          enabled: true
+          ingressClassName: traefik
+          hostName: infisical.example.com
+          tls: []
+          annotations:
+            traefik.ingress.kubernetes.io/router.entrypoints: web
+          nginx:
+            enabled: false
+        postgresql:
+          enabled: true
+          global:
+            storageClass: longhorn
+          primary:
+            persistence:
+              enabled: true
+              storageClass: longhorn
+              size: 10Gi
+        redis:
+          enabled: true
+          global:
+            storageClass: longhorn
+          master:
+            persistence:
+              enabled: true
+              storageClass: longhorn
+              size: 2Gi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: infisical
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

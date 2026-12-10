@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: jellyfin-image-prepull
+  annotations:
+    # 1. Runs BEFORE ArgoCD touches your main Jellyfin Deployment
+    argocd.argoproj.io/hook: PreSync
+    # 2. Deletes the DaemonSet automatically after the Sync completes (or fails)
+    argocd.argoproj.io/hook-delete-policy: HookSucceeded,HookFailed
+spec:
+  selector:
+    matchLabels:
+      app: jellyfin-prepull
+  template:
+    metadata:
+      labels:
+        app: jellyfin-prepull
+    spec:
+      # Optional: Add tolerations if Jellyfin can be scheduled on tainted/control-plane nodes
+      # tolerations:
+      #   - operator: Exists
+      initContainers:
+        - name: prepull
+          image: jellyfin/jellyfin:12.4
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "echo Image pulled successfully"]
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.9

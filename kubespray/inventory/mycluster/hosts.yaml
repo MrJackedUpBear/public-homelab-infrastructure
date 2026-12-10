@@ -1,0 +1,39 @@
+all:
+  hosts:
+    k3s-node-01:
+      ansible_host: 192.168.1.1
+      ip: 192.168.1.1
+      etcd_member_name: etcd1
+    k3s-node-02:
+      ansible_host: 192.168.1.1
+      ip: 192.168.1.1
+      etcd_member_name: etcd2
+    k3s-node-03:
+      ansible_host: 192.168.1.1
+      ip: 192.168.1.1
+      etcd_member_name: etcd3
+  vars:
+    ansible_user: debian
+    ansible_become: true
+    upstream_dns_servers:
+      - 192.168.1.1
+  children:
+    kube_control_plane:
+      hosts:
+        k3s-node-01:
+        k3s-node-02:
+        k3s-node-03:
+    etcd:
+      hosts:
+        k3s-node-01:
+        k3s-node-02:
+        k3s-node-03:
+    kube_node:
+      hosts:
+        k3s-node-01:
+        k3s-node-02:
+        k3s-node-03:
+    k8s_cluster:
+      children:
+        kube_control_plane:
+        kube_node:

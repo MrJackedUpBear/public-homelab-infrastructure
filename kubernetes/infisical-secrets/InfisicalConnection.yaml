@@ -1,0 +1,8 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical-connection
+  namespace: infisical-operator-system
+spec:
+  # Use https://app.infisical.com for Infisical Cloud, or your self-hosted base URL
+  address: https://infisical.example.com

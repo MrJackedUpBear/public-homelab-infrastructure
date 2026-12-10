@@ -1,0 +1,25 @@
+services:
+  mysql:
+    image: mysql:latest
+    networks:
+      - guac_network
+    container_name: guacamoledb
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      # uncomment below if you want to automatically create and select a database
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - "initdb:/docker-entrypoint-initdb.d:ro"
+    restart: unless-stopped
+volumes:
+  mysql-data:
+  initdb:
+networks:
+  guac_network:
+    name: guac_network
+    external: true

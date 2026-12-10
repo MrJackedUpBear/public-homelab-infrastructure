@@ -1,0 +1,51 @@
+# 1. Service & MetalLB Integration
+service:
+  enabled: true
+  type: LoadBalancer
+  spec:
+    # Pin a static IP from your MetalLB pool for HAProxy backend targets
+    loadBalancerIP: 192.168.1.1
+    # Preserves client/proxy headers and avoids extra node-to-node SNAT hops
+    externalTrafficPolicy: Local
+
+# Deployment
+deployment:
+  enabled: true
+  replicas: 2
+
+# 2. Entrypoints — Plain HTTP listener behind HAProxy TLS termination
+ports:
+  web:
+    port: 8000
+    exposedPort: 80
+    protocol: TCP
+    forwardHeaders:
+      trustedIPs:
+        192.168.1.1/32
+    # Do NOT add an HTTP->HTTPS redirect here if HAProxy connects to Traefik over HTTP
+
+# 3. Ingress Class & Providers
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+
+providers:
+  kubernetesCRD:
+    enabled: true
+    allowCrossNamespace: true
+  kubernetesIngress:
+    enabled: true
+    publishedService:
+      enabled: true
+
+# 4. Dashboard & API (Keep disabled in base values; expose via IngressRoute if needed)
+ingressRoute:
+  dashboard:
+    enabled: false
+
+# 5. Logs
+logs:
+  general:
+    level: INFO
+  access:
+    enabled: true

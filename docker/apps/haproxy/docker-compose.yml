@@ -1,0 +1,15 @@
+services:
+  haproxy:
+    image: haproxy:latest
+    container_name: haproxy
+    volumes:
+      - /opt/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - /opt/haproxy/certs:/usr/local/etc/haproxy/certs:ro
+      - /opt/haproxy/:/usr/local/etc/haproxy
+      - ./haproxy-runtime:/var/haproxy
+    network_mode: "host"
+    #ports:
+    #  - "80:80"
+    #  - "443:443"
+    user: "0:0"
+    restart: unless-stopped

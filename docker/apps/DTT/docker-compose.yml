@@ -1,0 +1,43 @@
+services:
+  db:
+    image: mariadb
+    container_name: "dtt_db"
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+      - "8080:8080"
+    environment:
+      MARIADB_ROOT_PASSWORD
+      MARIADB_DATABASE
+      MARIADB_USER
+      MARIADB_PASSWORD
+    volumes:
+      - ./db_data:/var/lib/mysql
+
+  api:
+    image: tomcat:11.0-jdk21
+    container_name: "dtt_api"
+    restart: unless-stopped
+    environment:
+      DB_USER
+      DB_PASSWORD
+      UPLOAD_LOCATION
+      EMAIL_HOST
+      EMAIL_PORT
+      EMAIL_RECIPIENT
+      EMAIL_SENDER
+      EMAIL_PASSWORD
+      DTT_LOGS
+    volumes:
+      - ./api_logs:/usr/local/tomcat/logs
+      - ./DTT_APP.war:/usr/local/tomcat/webapps/DTT_APP.war
+    network_mode: "service:db"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: "dtt_frontend"
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
